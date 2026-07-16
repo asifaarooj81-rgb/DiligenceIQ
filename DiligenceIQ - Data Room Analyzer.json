@@ -1,0 +1,1349 @@
+{
+  "name": "DiligenceIQ - Data Room Analyzer",
+  "nodes": [
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "13P5GLRUwQnzUeQSpzODsBAxfNS4WUr3T",
+          "mode": "id"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "5489cff7-1efc-41ea-a0da-a41f1d4ef421",
+      "name": "New Document Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -304,
+        320
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ihQyPS9EPEQVQuaO",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "1xFo_GCA4E5JAmw6vRix3ZKkdOHfCGXXE",
+          "mode": "list",
+          "cachedResultName": "SAFE Agreement.pdf",
+          "cachedResultUrl": "https://drive.google.com/file/d/1xFo_GCA4E5JAmw6vRix3ZKkdOHfCGXXE/view?usp=drivesdk"
+        },
+        "options": {}
+      },
+      "id": "7807adf6-ceb2-4585-8b58-40379248d4a3",
+      "name": "Download File",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -112,
+        320
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "ihQyPS9EPEQVQuaO",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const bin = $binary.data;\n\nconst mime = $json.mimeType || bin.mimeType || '';\n\nconst sizeBytes = Number($json.size || 0);\nconst sizeMB = sizeBytes\n  ? sizeBytes / (1024 * 1024)\n  : (bin.fileSize || 0) / (1024 * 1024);\n\nconst supportedMimes = [\n  'application/pdf',\n  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',\n  'application/msword',\n  'image/png',\n  'image/jpeg',\n  'text/plain',\n  'application/vnd.ms-excel',\n  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'\n];\n\nconst supported =\n  supportedMimes.includes(mime) &&\n  sizeMB < 50;\n\nreturn [{\n  json: {\n    ...$json,\n    mimeType: mime,\n    fileSizeMB: sizeMB,\n    supported\n  },\n\n  binary: $binary\n}];"
+      },
+      "id": "2ad03ebc-8d0c-4244-8313-754cad9db8aa",
+      "name": "Extract File Metadata",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        112,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.supported }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true"
+              },
+              "id": "dab6c50a-7166-4b1e-b7d2-25bde83b255b"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9899e11e-194e-4344-860d-368d59be7a3d",
+      "name": "Is File Supported?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        320,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "mode": "name",
+          "value": "deal-team"
+        },
+        "text": "=⚠️ Unsupported file skipped in Data Room: *{{ $json.name }}* ({{ $json.mimeType }}, {{ $json.fileSizeMB.toFixed(1) }} MB). Routed to manual review.",
+        "otherOptions": {}
+      },
+      "id": "bd9b04c2-6fb4-4f50-925f-7ea3a01902a6",
+      "name": "Alert - Unsupported File",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        544,
+        528
+      ],
+      "webhookId": "9d136e8e-15c0-45c8-a0be-d32f4d8eae9d",
+      "credentials": {
+        "slackApi": {
+          "id": "27d9h0pP9nI1jJwk",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "=={{ $json.mimeType.includes('pdf') ? 'pdf' : ($json.mimeType.includes('spreadsheet') || $json.mimeType.includes('ms-excel')) ? 'xlsx' : 'text' }}",
+        "options": {}
+      },
+      "id": "42ce9495-2139-4cbf-84c2-ed3b04c5d683",
+      "name": "Extract Text (Native)",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        1088,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ ($json.text || '').length }}",
+              "rightValue": 100,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "id": "82915420-d6a6-4b22-bc02-20701da0aa6b"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "3dda4ffb-90e9-4071-ab0a-35848e2c536b",
+      "name": "Text Extraction Sufficient?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1264,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.ocr.space/parse/image",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            },
+            {
+              "name": "apikey",
+              "value": "K89889948088957"
+            },
+            {
+              "name": "OCREngine",
+              "value": "2"
+            },
+            {
+              "name": "scale",
+              "value": "true"
+            },
+            {
+              "name": "isTable",
+              "value": "true"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "22f98d93-a645-45f4-a0eb-0044b0c7a87d",
+      "name": "OCR.space Free OCR",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        960,
+        528
+      ],
+      "notesInFlow": true,
+      "notes": "Free tier: register at ocr.space for 25,000 requests/month at no cost. Replace the demo key."
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $json;\nconst results = body.ParsedResults || [];\nlet confSum = 0, confCount = 0, text = '';\nfor (const r of results) {\n  text += (r.ParsedText || '') + '\\n';\n  if (r.TextOverlay && r.TextOverlay.Lines) {\n    for (const line of r.TextOverlay.Lines) {\n      for (const w of (line.Words || [])) {\n        if (typeof w.WordConfidence === 'number') { confSum += w.WordConfidence; confCount++; }\n      }\n    }\n  }\n}\nconst ocrConfidence = confCount > 0 ? (confSum / confCount) : (results.length ? 75 : 0);\nreturn [{ json: { text, ocrConfidence } }];"
+      },
+      "id": "cfc30eb4-61eb-4fb6-bcee-f599c1edb45d",
+      "name": "Check OCR Confidence",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1184,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.ocrConfidence }}",
+              "rightValue": 60,
+              "operator": {
+                "type": "number",
+                "operation": "gte"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "9093695c-8a28-4550-88b9-2934aca9e196",
+      "name": "OCR Confidence Acceptable?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1392,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "deal-team"
+        },
+        "text": "=⚠️ Low-confidence scan ({{ $json.ocrConfidence.toFixed(0) }}%). Document routed to manual review instead of AI extraction.",
+        "otherOptions": {}
+      },
+      "id": "54b596f3-c63d-4a55-94ef-6c4909eb4711",
+      "name": "Alert - Low OCR Confidence",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        1600,
+        544
+      ],
+      "webhookId": "5379d162-67bd-48ba-8cf3-d756287a44a5",
+      "credentials": {
+        "slackApi": {
+          "id": "27d9h0pP9nI1jJwk",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let docType = 'other';\ntry {\n  const parsed = JSON.parse($json.choices[0].message.content);\n  docType = parsed.docType || 'other';\n} catch (e) { docType = 'other'; }\n\nlet text = '';\ntry {\n  text = $('Text Extraction Sufficient?').item.json.text || '';\n} catch (e) {\n  try {\n    text = $('OCR Confidence Acceptable?').item.json.text || '';\n  } catch (e2) {\n    text = '';\n  }\n}\n\nconst fileMeta = $('Extract File Metadata').item.json;\n\nreturn [{ json: { ...fileMeta, text, docType } }];"
+      },
+      "id": "189e95e3-4405-4b28-a78f-b32f38eaca91",
+      "name": "Parse Classification",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1968,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const prompts = {\n  cap_table: 'Extract: shareholder names, share class, number of shares, ownership %, issue dates. Total ownership % must be reported for a sum-check.',\n  safe_agreement: 'Extract: investor name, investment amount, valuation cap, discount rate, date signed, conversion terms.',\n  board_minutes: 'Extract: meeting date, resolutions passed, approvals granted (financing/option grants/etc.), attendees.',\n  employment_agreement: 'Extract: employee name, role, start date, vesting start date, salary, equity grant %, termination clauses.',\n  ip_assignment: 'Extract: assignor name, assignee (company), IP description, execution date, whether fully executed/signed.',\n  financial_statement: 'Extract: period covered, revenue, expenses, cash balance, liabilities, outstanding debt.',\n  articles_of_incorporation: 'Extract: incorporation date, authorized shares, share classes, state/jurisdiction.',\n  other: 'Extract any key parties, dates, monetary amounts, and obligations mentioned.'\n};\nconst docType = $json.docType || 'other';\nconst extractionPrompt = prompts[docType] || prompts.other;\nreturn [{ json: { ...$json, extractionPrompt } }];"
+      },
+      "id": "117fda1f-a619-4996-b9be-5d25b5190e11",
+      "name": "Select Extraction Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2192,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.first().json;\nreturn [{ json: {\n  dealId: item.id || item.dealId || 'unknown-deal',\n  fileName: item.name || 'unknown-file',\n  docType: item.docType || 'other',\n  extractedFacts: item.extractedFacts || {},\n  processedAt: new Date().toISOString()\n} }];"
+      },
+      "id": "1302f98a-d91c-47b5-b50e-141fb057e903",
+      "name": "Merge & Normalize Facts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2784,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8",
+          "mode": "list",
+          "cachedResultName": "DiligenceIQ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2143184744,
+          "mode": "list",
+          "cachedResultName": "DealFacts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8/edit#gid=2143184744"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "fileName": "={{ $json.fileName }}",
+            "docType": "={{ $json.docType }}",
+            "extractedFacts": "={{ JSON.stringify($json.extractedFacts) }}",
+            "processedAt": "={{ $json.processedAt }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "dealId ",
+              "displayName": "dealId ",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "fileName",
+              "displayName": "fileName",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "docType",
+              "displayName": "docType",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "extractedFacts",
+              "displayName": "extractedFacts",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processedAt",
+              "displayName": "processedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "44a30c22-9c08-44ba-bb6b-69539f7b8a5a",
+      "name": "Append Deal Facts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        2992,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "cp5yD8MCKwmkCJue",
+          "name": "Google Sheets account"
+        }
+      },
+      "notes": "Free replacement for Airtable/Postgres - Google Sheets has no cost for this volume."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8",
+          "mode": "list",
+          "cachedResultName": "DiligenceIQ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2143184744,
+          "mode": "list",
+          "cachedResultName": "DealFacts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8/edit#gid=2143184744"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "fileName",
+              "lookupValue": "={{ $json.fileName }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "430d89b2-ca63-404c-9ae9-14d66031be66",
+      "name": "Get All Deal Facts",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        3200,
+        304
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "cp5yD8MCKwmkCJue",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const requiredDocs = ['cap_table','safe_agreement','board_minutes','employment_agreement','ip_assignment','financial_statement','articles_of_incorporation'];\nconst items = $input.all();\nconst received = new Set(items.map(i => i.json.docType));\nconst missingDocs = requiredDocs.filter(d => !received.has(d));\nconst completenessPercent = Math.round(((requiredDocs.length - missingDocs.length) / requiredDocs.length) * 100);\nconst allReceived = missingDocs.length === 0;\nreturn [{ json: { dealId: items[0] ? items[0].json.dealId : 'unknown-deal', missingDocs, completenessPercent, allReceived, receivedCount: received.size, requiredCount: requiredDocs.length, allFacts: items.map(i => i.json) } }];"
+      },
+      "id": "a867cfab-9454-4d45-bfdb-960ba3a3ee5c",
+      "name": "Check Completeness",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3424,
+        288
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.allReceived }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              },
+              "id": "5204f7fe-888f-4432-b4a1-b33a9f1e95b1"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "8b486767-87bf-47e9-89b0-b1b0456d0fbe",
+      "name": "All Documents Received?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        2976,
+        640
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "mode": "name",
+          "value": "deal-team"
+        },
+        "text": "=📄 Data room progress: {{ $json.receivedCount }}/{{ $json.requiredCount }} document types received ({{ $json.completenessPercent }}%). Missing: {{ $json.missingDocs.join(', ') || 'none' }}.",
+        "otherOptions": {}
+      },
+      "id": "2d349b46-5f09-4adf-9691-fdb745eb48a3",
+      "name": "Slack - Progress Update",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        3264,
+        848
+      ],
+      "webhookId": "bece0d39-e4b4-44db-90b8-91751d90b9c6",
+      "credentials": {
+        "slackApi": {
+          "id": "27d9h0pP9nI1jJwk",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let discrepancies = [];\ntry { discrepancies = (JSON.parse($json.response).discrepancies) || []; } catch (e) { discrepancies = []; }\nconst highSeverityCount = discrepancies.filter(d => d.severity === 'high').length;\nconst mediumSeverityCount = discrepancies.filter(d => d.severity === 'medium').length;\nreturn [{ json: { discrepancies, highSeverityCount, mediumSeverityCount, dealId: $('Check Completeness').item.json.dealId, completenessPercent: $('Check Completeness').item.json.completenessPercent } }];"
+      },
+      "id": "83c879ae-8e0e-427b-ab16-36e7a459afc4",
+      "name": "Parse Discrepancies",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3456,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8",
+          "mode": "list",
+          "cachedResultName": "DiligenceIQ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "DiscrepancyReport",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/19EO6ut8fc_2pp6OBQ78SZ4310iGVhXqbXArg6xKKj-8/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "dealId": "={{ $json.dealId }}",
+            "discrepancies": "={{ JSON.stringify($json.discrepancies) }}",
+            "highSeverityCount": "={{ $json.highSeverityCount }}",
+            "mediumSeverityCount": "={{ $json.mediumSeverityCount }}",
+            "reportedAt": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "dealId",
+              "displayName": "dealId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "discrepancies",
+              "displayName": "discrepancies",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "highSeverityCount",
+              "displayName": "highSeverityCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mediumSeverityCount",
+              "displayName": "mediumSeverityCount",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "reportedAt",
+              "displayName": "reportedAt",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "79d08557-c3b7-4a55-848b-522994af4307",
+      "name": "Update Discrepancy Report",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.4,
+      "position": [
+        3648,
+        608
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "cp5yD8MCKwmkCJue",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 1
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.highSeverityCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              },
+              "id": "35b8bd7c-fc42-46a7-9233-441e6b310e64"
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "2975d695-0b4c-41d3-9443-6aaa11b55e6d",
+      "name": "High Severity Found?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        3824,
+        608
+      ]
+    },
+    {
+      "parameters": {
+        "sendTo": "deal-lead@example.com",
+        "subject": "=🚨 High-severity DD discrepancy - Deal {{ $json.dealId }}",
+        "message": "=High severity discrepancies found ({{ $json.highSeverityCount }}). Details:\\n\\n{{ JSON.stringify($json.discrepancies, null, 2) }}",
+        "options": {}
+      },
+      "id": "e51120df-3332-4628-9b95-b538eab4a377",
+      "name": "Email Alert - High Severity",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        4048,
+        528
+      ],
+      "webhookId": "8761cccc-1b2d-4372-9fed-c136a1d95f9f",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "e5wbcTibYhfE0Qnd",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "mode": "name",
+          "value": "deal-team"
+        },
+        "text": "=✅ Data room {{ $json.completenessPercent }}% complete. ⚠️ {{ $json.discrepancies.length }} discrepancies flagged ({{ $json.mediumSeverityCount }} medium, {{ $json.highSeverityCount }} high severity).",
+        "otherOptions": {}
+      },
+      "id": "4aa7d881-5435-4472-b7ff-b729fe940cc4",
+      "name": "Slack - Send Summary",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        4064,
+        768
+      ],
+      "webhookId": "44139c1c-48ff-4ddd-90e6-6b6bf02fab10",
+      "credentials": {
+        "slackApi": {
+          "id": "27d9h0pP9nI1jJwk",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {},
+      "id": "aa190c16-9994-4be4-9321-ecb2fbc84f85",
+      "name": "Workflow Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        224,
+        800
+      ]
+    },
+    {
+      "parameters": {
+        "select": "channel",
+        "channelId": {
+          "mode": "name",
+          "value": "deal-team-errors"
+        },
+        "text": "=🔴 DiligenceIQ workflow failed: {{ $json.execution.error?.message }} (node: {{ $json.execution.lastNodeExecuted }})",
+        "otherOptions": {}
+      },
+      "id": "698c9d2e-5411-4b01-a92d-ba410f9d36ee",
+      "name": "Slack - Error Notification",
+      "type": "n8n-nodes-base.slack",
+      "typeVersion": 2.1,
+      "position": [
+        448,
+        800
+      ],
+      "webhookId": "12f30763-c599-48d7-8383-eb4f4d2da475",
+      "credentials": {
+        "slackApi": {
+          "id": "27d9h0pP9nI1jJwk",
+          "name": "Slack account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'llama-3.3-70b-versatile', temperature: 0, response_format: { type: 'json_object' }, messages: [ { role: 'user', content: 'Compare these extracted due-diligence facts across documents. Check total equity % sums to 100, matching dates between cap table/board minutes/employment agreements, and any missing signatures. Respond ONLY as JSON: {\\\"discrepancies\\\":[{\\\"description\\\":\\\"...\\\",\\\"severity\\\":\\\"low|medium|high\\\",\\\"sourceDocs\\\":[\\\"...\\\"]}]}. Facts: ' + JSON.stringify($json.allFacts) } ] }) }}",
+        "options": {}
+      },
+      "id": "61298166-bf03-4a0a-837e-36d26c62b832",
+      "name": "Groq - Cross-Reference Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3248,
+        608
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "XjCpEJTz5miCXYlc",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'llama-3.3-70b-versatile', temperature: 0, response_format: { type: 'json_object' }, messages: [ { role: 'user', content: 'Classify this document into exactly one category: cap_table, safe_agreement, board_minutes, employment_agreement, ip_assignment, financial_statement, articles_of_incorporation, other. Respond ONLY as JSON: {\\\"docType\\\": \\\"...\\\"}. Document text (first 3000 chars): ' + ($json.text || '').slice(0,3000) } ] }) }}",
+        "options": {}
+      },
+      "id": "fcf30ff3-e41e-4e5e-9a7e-a271cf0dcde8",
+      "name": "Groq - Classify Document",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1712,
+        304
+      ],
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "XjCpEJTz5miCXYlc",
+          "name": "Header Auth account"
+        }
+      },
+      "notes": "Uses Groq's free-tier OpenAI-compatible API (llama-3.3-70b-versatile) to classify the document into one of 8 due-diligence categories. Requires a free API key from console.groq.com, attached via the \"Groq API\" Header Auth credential."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ model: 'llama-3.3-70b-versatile', temperature: 0, response_format: { type: 'json_object' }, messages: [ { role: 'user', content: $json.extractionPrompt + ' Respond ONLY as a JSON object of extracted fields. Document text: ' + $json.text } ] }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2400,
+        304
+      ],
+      "id": "9c931eb4-8caa-411a-978e-77009a3426a6",
+      "name": "Groq - Extract Facts",
+      "credentials": {
+        "httpHeaderAuth": {
+          "id": "XjCpEJTz5miCXYlc",
+          "name": "Header Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "let facts = {};\ntry { facts = JSON.parse($json.response); } catch (e) { facts = { raw: $json.response }; }\nreturn [{ json: { ...$json, extractedFacts: facts } }];"
+      },
+      "id": "c2783a67-532c-4823-861e-41a99629b0a7",
+      "name": "Parse Extracted Facts",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2592,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "09bc00ef-8e0f-44df-8b48-1a4be38e269f",
+              "leftValue": "{{ $json.mimeType }}",
+              "rightValue": "image/",
+              "operator": {
+                "type": "string",
+                "operation": "startsWith"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        592,
+        304
+      ],
+      "id": "8d1f3ea4-8962-4980-b549-e90f9a6c7f1e",
+      "name": "Is Image File?"
+    },
+    {
+      "parameters": {
+        "operation": "resize",
+        "width": 1600,
+        "height": null,
+        "options": {
+          "format": "jpeg",
+          "quality": 70
+        }
+      },
+      "type": "n8n-nodes-base.editImage",
+      "typeVersion": 1,
+      "position": [
+        784,
+        528
+      ],
+      "id": "6a65cc4d-0672-4280-8e93-2599f7788867",
+      "name": "Compress Image for OCR"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "7b4af7f0-ed78-4b63-9d92-d9c2ead74995",
+              "leftValue": "{{ $json.mimeType }",
+              "rightValue": "application/pdf",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "a5e3989e-5322-47d8-9946-db20d7f9e421",
+              "leftValue": "{{ $json.mimeType }",
+              "rightValue": "text/plain",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "028d4821-7818-4bb3-8130-76751ee4f965",
+              "leftValue": "{{ $json.mimeType }",
+              "rightValue": "application/vnd.ms-excel",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            },
+            {
+              "id": "a21ef4af-142c-4adc-bb46-6a8f3ecda966",
+              "leftValue": "{{ $json.mimeType }",
+              "rightValue": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        816,
+        288
+      ],
+      "id": "da2356df-63f9-4a58-b661-6a9c13db18ab",
+      "name": "Is Natively Extractable?",
+      "onError": "continueErrorOutput"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "New Document Trigger": {
+      "main": [
+        [
+          {
+            "node": "Download File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download File": {
+      "main": [
+        [
+          {
+            "node": "Extract File Metadata",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract File Metadata": {
+      "main": [
+        [
+          {
+            "node": "Is File Supported?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is File Supported?": {
+      "main": [
+        [
+          {
+            "node": "Is Image File?",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert - Unsupported File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text (Native)": {
+      "main": [
+        [
+          {
+            "node": "Text Extraction Sufficient?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Extraction Sufficient?": {
+      "main": [
+        [
+          {
+            "node": "Groq - Classify Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        []
+      ]
+    },
+    "OCR.space Free OCR": {
+      "main": [
+        [
+          {
+            "node": "Check OCR Confidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check OCR Confidence": {
+      "main": [
+        [
+          {
+            "node": "OCR Confidence Acceptable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OCR Confidence Acceptable?": {
+      "main": [
+        [
+          {
+            "node": "Groq - Classify Document",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert - Low OCR Confidence",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Classification": {
+      "main": [
+        [
+          {
+            "node": "Select Extraction Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Select Extraction Prompt": {
+      "main": [
+        [
+          {
+            "node": "Groq - Extract Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge & Normalize Facts": {
+      "main": [
+        [
+          {
+            "node": "Append Deal Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Deal Facts": {
+      "main": [
+        [
+          {
+            "node": "Get All Deal Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get All Deal Facts": {
+      "main": [
+        [
+          {
+            "node": "Check Completeness",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Completeness": {
+      "main": [
+        [
+          {
+            "node": "All Documents Received?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "All Documents Received?": {
+      "main": [
+        [
+          {
+            "node": "Groq - Cross-Reference Analysis",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack - Progress Update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Discrepancies": {
+      "main": [
+        [
+          {
+            "node": "Update Discrepancy Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Discrepancy Report": {
+      "main": [
+        [
+          {
+            "node": "High Severity Found?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "High Severity Found?": {
+      "main": [
+        [
+          {
+            "node": "Email Alert - High Severity",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Slack - Send Summary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Slack - Send Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Workflow Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Slack - Error Notification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq - Cross-Reference Analysis": {
+      "main": [
+        [
+          {
+            "node": "Parse Discrepancies",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq - Classify Document": {
+      "main": [
+        [
+          {
+            "node": "Parse Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq - Extract Facts": {
+      "main": [
+        [
+          {
+            "node": "Parse Extracted Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Extracted Facts": {
+      "main": [
+        [
+          {
+            "node": "Merge & Normalize Facts",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Image File?": {
+      "main": [
+        [
+          {
+            "node": "Compress Image for OCR",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Is Natively Extractable?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compress Image for OCR": {
+      "main": [
+        [
+          {
+            "node": "OCR.space Free OCR",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Natively Extractable?": {
+      "main": [
+        [
+          {
+            "node": "Extract Text (Native)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert - Unsupported File",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Alert - Unsupported File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "217cc3b4-8221-4cc5-a429-5385e6ae324c",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "52e6889b892b1b492ba2824fb58334bc00d97bfb45d99313c6988f4724041f7e"
+  },
+  "id": "GE0lRljnfEiujFiJ",
+  "tags": []
+}
